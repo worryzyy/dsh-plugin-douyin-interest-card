@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Douyin Interest Card DSH Plugin Market",
+    "zh": "抖音兴趣卡 DSH 插件市场"
+  },
+  "description": {
+    "en": "DeepSeek Harness plugins for creating, previewing, verifying, and publishing Douyin Interest Cards.",
+    "zh": "用于在 DeepSeek Harness 中制作、预览、校验并发布抖音兴趣卡与个人页作品的插件源。"
+  },
+  "metadata": {
+    "categories": {
+      "creator-tools": {
+        "title": {
+          "en": "Creator Tools",
+          "zh": "创作工具"
+        }
+      }
+    },
+    "labels": {
+      "douyin": {
+        "title": {
+          "en": "Douyin",
+          "zh": "抖音"
+        }
+      },
+      "interest-card": {
+        "title": {
+          "en": "Interest Card",
+          "zh": "兴趣卡"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-plugin-douyin-interest-card",
+      "title": {
+        "en": "Douyin Interest Card CLI",
+        "zh": "抖音兴趣卡 CLI 插件"
+      },
+      "description": {
+        "en": "End-to-end Douyin Interest Card & personal work creation, preview QR/screenshots, cover pipeline, and publish tools for DeepSeek Harness.",
+        "zh": "基于官方 @open-dy/interest-card-cli 的全流程抖音兴趣卡插件：6 个强类型工具、Skill 自动桥接、工作区上下文感知、二维码与截图直出。"
+      },
+      "author": "worryzyy",
+      "homepage": "https://github.com/worryzyy/dsh-plugin-douyin-interest-card#readme",
+      "repository": {
+        "url": "https://github.com/worryzyy/dsh-plugin-douyin-interest-card"
+      },
+      "metadata": {
+        "category": "creator-tools",
+        "keywords": [
+          "douyin",
+          "interest-card",
+          "interest-card-cli",
+          "dsh-plugin",
+          "抖音",
+          "兴趣卡",
+          "个人页作品"
+        ],
+        "labels": [
+          "douyin",
+          "interest-card"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798214973,
+          "engines": {
+            "dsh": ">=0.2.0-rc.0"
+          },
+          "source": {
+            "type": "git",
+            "url": "https://github.com/worryzyy/dsh-plugin-douyin-interest-card",
+            "commit": "b878d6a7fbd4c9d8479d00c7770d858dbfcb8fa7"
+          }
+        }
+      ]
+    }
+  ]
+}
