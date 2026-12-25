@@ -1,0 +1,69 @@
+{
+  "name": "dsh-plugin-douyin-interest-card",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness (dsh) plugin for Douyin Interest Card CLI (@open-dy/interest-card-cli): typed tools, skill bridge, workspace context, and image/QR rendering.",
+  "author": "worryzyy",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": {
+      "default": "./src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "scripts",
+    "cordis.patch.yml",
+    "cordis.patch.example.yml",
+    "market-index.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/plugin.test.mjs",
+    "validate:market": "node scripts/validate-market-index.mjs",
+    "install:dsh:dry": "node scripts/install-to-dsh.mjs --dry-run",
+    "install:dsh": "node scripts/install-to-dsh.mjs --apply"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "douyin",
+    "interest-card-cli",
+    "抖音兴趣卡"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/worryzyy/dsh-plugin-douyin-interest-card.git"
+  },
+  "homepage": "https://github.com/worryzyy/dsh-plugin-douyin-interest-card#readme",
+  "bugs": {
+    "url": "https://github.com/worryzyy/dsh-plugin-douyin-interest-card/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "install": {
+      "preferred": "npm",
+      "git": "https://github.com/worryzyy/dsh-plugin-douyin-interest-card.git",
+      "tarball": "https://codeload.github.com/worryzyy/dsh-plugin-douyin-interest-card/tar.gz/refs/heads/main"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.0"
+  },
+  "dshTarget": "0.2.1-rc.2"
+}

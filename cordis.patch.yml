@@ -1,0 +1,9 @@
+# Bundle patch for dsh-plugin-douyin-interest-card
+- insert:
+    - id: douyin-interest-card
+      name: dsh-plugin-douyin-interest-card
+      config:
+        enabled: true
+        callerAgent: deepseek-harness
+        injectPrompt: true
+        registerSkills: true
