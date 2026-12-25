@@ -6,7 +6,12 @@
 
 ## 核心能力
 
-1. **6 个强类型工具（`defineTool`）覆盖全生命周期**
+1. **一句话全自动生成并发布（`v0.2.0` Autopilot 模式）**
+   - 内置 `douyin-card-autopilot` 技能与自动驾驶工作流：直接对 DeepSeek Harness 说 **「帮我做一个 XXX 兴趣卡并直接发布」** 或输入 `/douyin-card-autopilot XXX`，模型自动一路跑到提审，不再中途反复停下询问。
+   - **`dy_card_project(action="bootstrap")` 一键建卡**：1 次调用自动串完版本检查/升级 → `create --blank` → `pull` → `rename` → 写入个人页作品 `cardType: "post"` 与卡面顶部标题 → 首次 `push`。
+   - **`dy_card_publish(action="ship")` 一键验收提审**：1 次调用自动串完 `push` → `verify` → 三端浏览器截图与控制台检查 → 补全基础资料 → 封面自动管线（沙箱生图 Tier 2 / 预览截图兜底 Tier 3）→ `precheck` → `publish submit`。新卡首次发布直接返回抖音一键确认链接，二次改版全程纯终端直发过审。
+
+2. **6 个强类型工具（`defineTool`）覆盖全生命周期**
    - `dy_card_auth`：版本检查/升级（`upgrade_check` / `upgrade`）、创作者中心登录（`login`，原样保留 `userMessage` 授权链接或二维码）、获取创作者中心项目链接（`open_url`）。
    - `dy_card_project`：项目列表（`list`）、新建空白卡（`create_blank`）、查询创建状态（`create_status`）、拉取（`pull`）、重命名（`rename`）、同步/运行时状态（`status`）、解决冲突（`resolve`）、沙箱服务（`dev_status` / `dev_restart`）、日志（`logs`）、沙箱依赖（`deps`）。
    - `dy_card_sync`：推送代码（`push`）、静态/完整校验（`verify`）、一键同步并校验（`push_and_verify`）。

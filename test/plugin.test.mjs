@@ -11,7 +11,8 @@ import {
 } from "../src/cli-runner.js";
 import { apply, inject, name } from "../src/index.js";
 import { loadDefineTool } from "../src/host-tools.js";
-import { createDouyinSkillProvider, parseSkillFrontmatter } from "../src/skills-bridge.js";
+import { AUTOPILOT_SKILL, createDouyinSkillProvider, parseSkillFrontmatter } from "../src/skills-bridge.js";
+import { makeProjectFolderSlug, splitFeedTitle } from "../src/tools/project.js";
 
 const SAMPLE_CARD_DIR = resolve(
   "e:/WL_Project/赛事合集/2026/抖音兴趣卡/xiangqi-endgame-card",
@@ -20,6 +21,7 @@ const SAMPLE_CARD_DIR = resolve(
 function createMockContext(cwd = SAMPLE_CARD_DIR) {
   const registeredTools = new Map();
   const registeredSkillProviders = [];
+  const registeredRuntimeSkills = [];
   const promptSections = [];
   const promptContexts = [];
 
@@ -33,6 +35,10 @@ function createMockContext(cwd = SAMPLE_CARD_DIR) {
         const provider = factory({ signal: controller.signal, invalidate: () => {} });
         registeredSkillProviders.push(provider);
         return () => controller.abort();
+      },
+      register: (skill) => {
+        registeredRuntimeSkills.push(skill);
+        return () => {};
       },
     },
     systemPrompt: {
@@ -69,6 +75,7 @@ function createMockContext(cwd = SAMPLE_CARD_DIR) {
     ctx,
     registeredTools,
     registeredSkillProviders,
+    registeredRuntimeSkills,
     promptSections,
     promptContexts,
   };
@@ -105,9 +112,18 @@ test("plugin exports valid Cordis metadata and registers all 6 tools, skills, an
 
   assert.equal(mock.registeredSkillProviders.length, 1);
   assert.equal(mock.registeredSkillProviders[0].name, "douyin-interest-card");
+  assert.equal(mock.registeredRuntimeSkills.length, 1);
+  assert.equal(mock.registeredRuntimeSkills[0].name, AUTOPILOT_SKILL.name);
+  assert.equal(mock.registeredRuntimeSkills[0].invocation.userInvocable, true);
   assert.equal(mock.promptSections.length, 1);
   assert.equal(mock.promptSections[0].interpolate, false);
+  assert.match(mock.promptSections[0].text, /Autopilot/);
   assert.equal(mock.promptContexts.length, 1);
+
+  const projectTool = mock.registeredTools.get("dy_card_project");
+  assert.ok(projectTool.parameters.properties.action.enum.includes("bootstrap"));
+  const publishTool = mock.registeredTools.get("dy_card_publish");
+  assert.ok(publishTool.parameters.properties.action.enum.includes("ship"));
 
   if (existsSync(SAMPLE_CARD_DIR)) {
     const ctxText = mock.promptContexts[0].text({ agent: { session: { id: "s1" } } });
@@ -195,6 +211,19 @@ test("CLI parser, warning extractor, binary resolver, and frontmatter parser wor
     assert.ok(info);
     assert.equal(info.cardType, "post");
   }
+});
+
+test("bootstrap helpers split feed titles and sanitize folder slugs", () => {
+  const t1 = splitFeedTitle("冬日敲冰寻宝");
+  assert.equal(t1.prefix.length >= 2 && t1.prefix.length <= 4, true);
+  assert.equal(t1.suffix.length >= 2 && t1.suffix.length <= 6, true);
+  assert.equal(t1.prefix + t1.suffix, "冬日敲冰寻宝");
+
+  const t2 = splitFeedTitle("象棋", "挑战", "残局大师");
+  assert.deepEqual(t2, { prefix: "挑战", suffix: "残局大师" });
+
+  const slug = makeProjectFolderSlug("Dopamine Squishy!", "card_7723163488029477641_ext");
+  assert.match(slug, /^dycard-dopamine-squishy-[a-z0-9]+$/i);
 });
 
 test("live read-only smoke test: dy_card_auth(upgrade_check) executes real interest-card-cli", async () => {

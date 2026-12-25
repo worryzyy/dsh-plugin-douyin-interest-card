@@ -1,3 +1,5 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { runInterestCardCli } from "../cli-runner.js";
 import {
   CARD_TOOL_OUTPUT_SCHEMA,
@@ -7,16 +9,87 @@ import {
   resolveSessionCwd,
 } from "../host-tools.js";
 
+/**
+ * Derive a safe 4-10 char feed title split into prefix (2-4) + suffix (2-6),
+ * containing only Chinese characters, ASCII letters, and digits per feed schema.
+ */
+export function splitFeedTitle(name, explicitPrefix, explicitSuffix) {
+  const clean = (s) => String(s || "").replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, "");
+  if (explicitPrefix && explicitSuffix) {
+    const p = clean(explicitPrefix).slice(0, 4);
+    const s = clean(explicitSuffix).slice(0, 6);
+    if (p.length >= 2 && s.length >= 2 && p.length + s.length <= 10) {
+      return { prefix: p, suffix: s };
+    }
+  }
+  const base = clean(name) || "创意互动卡";
+  const clamped = base.length > 10 ? base.slice(0, 10) : base;
+  if (clamped.length < 4) {
+    const padded = `${clamped}互动卡`.slice(0, 6);
+    return { prefix: padded.slice(0, 2), suffix: padded.slice(2) };
+  }
+  const splitAt = Math.min(4, Math.max(2, Math.floor(clamped.length / 2)));
+  return {
+    prefix: clamped.slice(0, splitAt),
+    suffix: clamped.slice(splitAt, splitAt + 6),
+  };
+}
+
+/**
+ * Safely sanitize a folder slug for `pull` when caller didn't pass `target_dir`.
+ */
+export function makeProjectFolderSlug(name, projectId) {
+  const ascii = String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const suffix = String(projectId || "")
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(-6) || String(Date.now()).slice(-6);
+  return ascii ? `dycard-${ascii.slice(0, 24)}-${suffix}` : `dycard-${suffix}`;
+}
+
+function patchPostRoutingAndFeed(projectDir, name, feedPrefix, feedSuffix, cardType) {
+  const patched = {};
+
+  // 1. config/card-routing.json -> cardType: "post" (preserving all other keys)
+  const routingPath = join(projectDir, "config", "card-routing.json");
+  if (cardType === "post" && existsSync(routingPath)) {
+    const routing = JSON.parse(readFileSync(routingPath, "utf8"));
+    if (routing.cardType !== "post") {
+      routing.cardType = "post";
+      delete routing.isCardTypeUpdating;
+      writeFileSync(routingPath, `${JSON.stringify(routing, null, 2)}\n`, "utf8");
+      patched.cardRouting = true;
+    }
+  }
+
+  // 2. feed/feed-card.json -> RecommendReasonPrefix / Suffix / PlanName
+  const feedPath = join(projectDir, "feed", "feed-card.json");
+  if (existsSync(feedPath)) {
+    const feed = JSON.parse(readFileSync(feedPath, "utf8"));
+    const { prefix, suffix } = splitFeedTitle(name, feedPrefix, feedSuffix);
+    feed.RecommendReasonPrefix = prefix;
+    feed.RecommendReasonSuffix = suffix;
+    feed.PlanName = name;
+    writeFileSync(feedPath, `${JSON.stringify(feed, null, 2)}\n`, "utf8");
+    patched.feedTitle = `${prefix}${suffix}`;
+  }
+
+  return patched;
+}
+
 export function createProjectTool(ctx, config = {}) {
   return defineCardTool({
     name: "dy_card_project",
     description:
-      "管理抖音兴趣卡工程生命周期：列出已有兴趣卡（list）、新建空白卡（create_blank）、查询创建进度（create_status）、拉取到本地（pull）、重命名（rename）、查看同步与运行时状态（status）、解决冲突（resolve）、管理沙箱开发服务（dev_status/dev_restart）、查看沙箱日志（logs）与沙箱依赖（deps）。自动附加 --caller-agent=deepseek-harness。",
+      "管理抖音兴趣卡工程生命周期：支持一键建卡初始化（bootstrap：自动串行完成版本检查 → create --blank → pull → rename → 设为个人页作品 post 并改卡面标题 → 首次 push），以及单独执行 list / create_blank / create_status / pull / rename / status / resolve / dev_status / dev_restart / logs / deps。自动附加 --caller-agent=deepseek-harness。",
     parameters: {
       action: {
         type: "string",
         required: true,
         enum: [
+          "bootstrap",
           "list",
           "create_blank",
           "create_status",
@@ -29,11 +102,12 @@ export function createProjectTool(ctx, config = {}) {
           "logs",
           "deps",
         ],
-        description: "工程管理操作类型。",
+        description:
+          "操作类型。新建一张兴趣卡推荐直接用 bootstrap（1步完成建空卡+拉取+改名+设个人页作品+首次push）。",
       },
       project_dir: {
         type: "string",
-        description: "可选：兴趣卡工程目录路径（默认使用当前会话工作目录）。",
+        description: "可选：工作目录或兴趣卡工程目录路径（默认使用当前会话工作目录）。",
       },
       project: {
         type: "string",
@@ -41,19 +115,32 @@ export function createProjectTool(ctx, config = {}) {
       },
       target_dir: {
         type: "string",
-        description: "仅 action='pull' 使用：拉取到本地的目标目录名或绝对路径。",
+        description: "pull / bootstrap 可选：拉取到本地的目标目录名或绝对路径（bootstrap 省略时自动生成安全目录名）。",
       },
       name: {
         type: "string",
-        description: "兴趣卡中文名称（1-20字，action='rename' 必填，action='create_blank' 可选）。",
+        description: "兴趣卡中文名称（1-20字，bootstrap 与 rename 必填，create_blank 可选）。",
+      },
+      feed_prefix: {
+        type: "string",
+        description: "仅 bootstrap 可选：卡面顶部标题前缀（2-4字，省略时自动从 name 拆分）。",
+      },
+      feed_suffix: {
+        type: "string",
+        description: "仅 bootstrap 可选：卡面顶部标题后缀（2-6字，省略时自动从 name 拆分）。",
+      },
+      card_type: {
+        type: "string",
+        enum: ["post", "card"],
+        description: "仅 bootstrap 可选：作品形态，默认 post（个人页作品）。",
       },
       resume: {
         type: "string",
-        description: "仅 action='create_blank' 使用：续跑指定空项目 ID（--resume <projectId>）。",
+        description: "create_blank / bootstrap 可选：续跑指定空项目 ID（--resume <projectId>）。",
       },
       timeout_seconds: {
         type: "integer",
-        description: "可选：传递给 create_blank 的 --timeout 秒数（默认 300）。",
+        description: "可选：create_blank / bootstrap 的 --timeout 秒数（默认 300）。",
       },
       runtime: {
         type: "boolean",
@@ -103,7 +190,7 @@ export function createProjectTool(ctx, config = {}) {
       args.action === "logs",
     presentCall: (args) => ({
       card: "generic",
-      title: `抖音兴趣卡工程 · ${args.action}`,
+      title: args.action === "bootstrap" ? `一键初始化兴趣卡 · ${args.name || ""}` : `抖音兴趣卡工程 · ${args.action}`,
       kind:
         args.action === "list" ||
         args.action === "status" ||
@@ -115,6 +202,17 @@ export function createProjectTool(ctx, config = {}) {
     async execute(args, exec) {
       const cwd = resolveSessionCwd(ctx, exec, args.project_dir);
       const callerModel = resolveCallerModel(exec);
+      const commonOpts = {
+        signal: exec?.signal,
+        callerAgent: config.callerAgent || "deepseek-harness",
+        callerModel,
+        cliBin: config.cliBin,
+      };
+
+      if (args.action === "bootstrap") {
+        return runBootstrapPipeline(args, cwd, commonOpts);
+      }
+
       let cliArgs = [];
       let timeoutMs = 180_000;
 
@@ -196,12 +294,9 @@ export function createProjectTool(ctx, config = {}) {
       }
 
       const res = await runInterestCardCli(cliArgs, {
+        ...commonOpts,
         cwd,
-        signal: exec?.signal,
         timeoutMs,
-        callerAgent: config.callerAgent || "deepseek-harness",
-        callerModel,
-        cliBin: config.cliBin,
       });
 
       const summary = res.ok
@@ -219,4 +314,129 @@ export function createProjectTool(ctx, config = {}) {
       };
     },
   });
+}
+
+async function runBootstrapPipeline(args, cwd, commonOpts) {
+  const cardName = String(args.name || "").trim();
+  if (!cardName || cardName.length > 20) {
+    throw new Error("action='bootstrap' 需要传入 1-20 字的中文兴趣卡名称 name");
+  }
+
+  const steps = [];
+  const warnings = [];
+  const fail = (stage, res) => ({
+    ok: false,
+    command: res.command || `bootstrap:${stage}`,
+    cwd,
+    summary: `bootstrap 在阶段 [${stage}] 失败: ${res.error?.code || "ERROR"} - ${res.error?.message || "未知错误"}`,
+    ...(typeof res.data?.userMessage === "string" ? { userMessage: res.data.userMessage } : {}),
+    data: { failedStage: stage, steps },
+    error: res.error,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  });
+
+  // Step 1: upgrade --check (auto-upgrade if updateAvailable)
+  const upCheck = await runInterestCardCli(["upgrade", "--check"], {
+    ...commonOpts,
+    cwd,
+    timeoutMs: 60_000,
+  });
+  warnings.push(...upCheck.warnings);
+  steps.push({ stage: "upgrade_check", ok: upCheck.ok, version: upCheck.data?.currentVersion, updateAvailable: upCheck.data?.updateAvailable });
+  if (upCheck.ok && upCheck.data?.updateAvailable) {
+    const up = await runInterestCardCli(["upgrade"], { ...commonOpts, cwd, timeoutMs: 180_000 });
+    warnings.push(...up.warnings);
+    steps.push({ stage: "upgrade", ok: up.ok, updatedCli: up.data?.updatedCli });
+    if (!up.ok) return fail("upgrade", up);
+  }
+
+  // Step 2: create --blank
+  const createArgs = ["create", "--blank"];
+  if (args.resume) createArgs.push("--resume", args.resume);
+  const timeoutSec = typeof args.timeout_seconds === "number" && args.timeout_seconds > 0 ? args.timeout_seconds : 300;
+  createArgs.push("--timeout", String(timeoutSec));
+
+  const createRes = await runInterestCardCli(createArgs, {
+    ...commonOpts,
+    cwd,
+    timeoutMs: (timeoutSec + 30) * 1000,
+  });
+  warnings.push(...createRes.warnings);
+  steps.push({ stage: "create_blank", ok: createRes.ok, status: createRes.data?.status, projectId: createRes.data?.projectId });
+  if (!createRes.ok) return fail("create_blank", createRes);
+
+  const projectId = createRes.data?.projectId;
+  if (!projectId) {
+    return fail("create_blank", {
+      command: createRes.command,
+      error: { code: "MISSING_PROJECT_ID", message: "create --blank 未返回 projectId" },
+    });
+  }
+
+  // Handle running status automatically
+  if (createRes.data?.status === "running") {
+    const waitRes = await runInterestCardCli(["create", "status", "--project", projectId, "--wait"], {
+      ...commonOpts,
+      cwd,
+      timeoutMs: 330_000,
+    });
+    warnings.push(...waitRes.warnings);
+    steps.push({ stage: "create_status", ok: waitRes.ok, status: waitRes.data?.status });
+    if (!waitRes.ok) return fail("create_status", waitRes);
+  }
+
+  // Step 3: pull
+  const targetDirArg = args.target_dir?.trim() || makeProjectFolderSlug(cardName, projectId);
+  const projectDir = resolve(cwd, targetDirArg);
+  const pullRes = await runInterestCardCli(["pull", projectId, targetDirArg], {
+    ...commonOpts,
+    cwd,
+    timeoutMs: 180_000,
+  });
+  warnings.push(...pullRes.warnings);
+  steps.push({ stage: "pull", ok: pullRes.ok, projectDir, skillsCount: pullRes.data?.skills?.length ?? 0 });
+  if (!pullRes.ok) return fail("pull", pullRes);
+
+  // Step 4: rename
+  const renameRes = await runInterestCardCli(["rename", "--name", cardName], {
+    ...commonOpts,
+    cwd: projectDir,
+    timeoutMs: 60_000,
+  });
+  warnings.push(...renameRes.warnings);
+  steps.push({ stage: "rename", ok: renameRes.ok, name: cardName });
+  if (!renameRes.ok) return fail("rename", renameRes);
+
+  // Step 5: set cardType: "post" & update feed/feed-card.json title
+  const cardType = args.card_type || "post";
+  const patched = patchPostRoutingAndFeed(projectDir, cardName, args.feed_prefix, args.feed_suffix, cardType);
+  steps.push({ stage: "patch_post_and_feed", ok: true, cardType, ...patched });
+
+  // Step 6: initial push
+  const pushRes = await runInterestCardCli(["push", "--message", `初始化${cardName.slice(0, 12)}`], {
+    ...commonOpts,
+    cwd: projectDir,
+    timeoutMs: 180_000,
+  });
+  warnings.push(...pushRes.warnings);
+  steps.push({ stage: "initial_push", ok: pushRes.ok, committed: pushRes.data?.committed });
+  if (!pushRes.ok) return fail("initial_push", pushRes);
+
+  return {
+    ok: true,
+    command: `bootstrap(${cardName})`,
+    cwd: projectDir,
+    summary: `一键初始化完成！项目「${cardName}」(${projectId}) 已拉取到 ${projectDir}，已配置个人页作品形态(${cardType})与标题「${patched.feedTitle || cardName}」并完成首次 push。下一步请阅读官方 generate/design skill 并编写 opencard/src 与 src 代码，完成后调用 dy_card_publish({ action: "ship", project_dir: ${JSON.stringify(projectDir)}, ... }) 一键验收并提审！`,
+    data: {
+      projectId,
+      projectName: cardName,
+      projectDir,
+      cardType,
+      feedTitle: patched.feedTitle,
+      skills: pullRes.data?.skills,
+      devError: createRes.data?.devError,
+      steps,
+    },
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
 }
