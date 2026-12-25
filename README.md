@@ -1,6 +1,6 @@
 # DeepSeek Harness 抖音兴趣卡插件 (`dsh-plugin-douyin-interest-card`)
 
-**DeepSeek Harness（DSH）抖音兴趣卡 CLI 插件** —— 对标 Trae 抖音兴趣卡插件体验，基于官方 `@open-dy/interest-card-cli`，在 DeepSeek Harness（Desktop / Web / Headless `0.2.1-rc.2+`）中一站式完成 **抖音兴趣卡 / 抖音个人页作品** 的创建、编辑、沙箱校验、真机扫码预览、浏览器截图验收、封面制作与送审发布。
+**DeepSeek Harness（DSH）抖音兴趣卡 CLI 插件** —— 基于官方 `@open-dy/interest-card-cli`，在 DeepSeek Harness（Desktop / Web / Headless `0.2.1-rc.2+`）中一站式完成 **抖音兴趣卡 / 抖音个人页作品** 的创建、编辑、沙箱校验、真机扫码预览、浏览器截图验收、封面制作与送审发布。
 
 > 关键词：DeepSeek Harness 插件 / DSH 插件 / 抖音兴趣卡 / 抖音个人页作品 / `@open-dy/interest-card-cli` / Cordis 插件 / DSH 自定义插件市场 Discover
 
