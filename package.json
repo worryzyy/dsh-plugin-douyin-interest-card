@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-douyin-interest-card",
   "version": "0.1.0",
-  "description": "DeepSeek Harness (dsh) plugin for Douyin Interest Card CLI (@open-dy/interest-card-cli): typed tools, skill bridge, workspace context, and image/QR rendering.",
+  "description": "DeepSeek Harness (dsh) 抖音兴趣卡 CLI 插件：基于 @open-dy/interest-card-cli 的全流程强类型工具、Skill 桥接、工作区感知与预览截图直出。",
   "author": "worryzyy",
   "license": "MIT",
   "type": "module",
